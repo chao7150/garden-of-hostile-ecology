@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  questdb:
+    image: questdb/questdb:9.3.5
+    container_name: questdb
+    ports:
+      - "127.0.0.1:9000:9000"   # Web Console (Local only)
+      - "9009:9009"             # InfluxDB Line Protocol (Internet)
+      - "127.0.0.1:8812:8812"   # PostgreSQL (Local only)
+    volumes:
+      - questdb_data:/var/lib/questdb
+    restart: always
+
+  processor:
+    image: honeypot-processor:latest # 事前にビルド・転送が必要
+    environment:
+      AMQP_URL: amqp://user:password@admin.chao.tokyo:5672/
+      QUESTDB_URL: http::addr=questdb:9000;
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  questdb_data:

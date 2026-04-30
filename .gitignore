@@ -1,0 +1,24 @@
+deprecated/
+logs/
+docs/
+scripts/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Build outputs
+garden-app/viewer/dist/
+garden-app/orchestrator/dist/
+
+# Go build artifacts
+honeypot/processor/main
+honeypot/collector/collector
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
