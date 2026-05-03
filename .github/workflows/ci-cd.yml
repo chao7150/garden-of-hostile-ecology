@@ -1,0 +1,92 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches:
+      - master
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        component:
+          - name: collector
+            path: honeypot/collector
+          - name: processor
+            path: honeypot/processor
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+          cache-dependency-path: ${{ matrix.component.path }}/go.sum
+
+      - name: Build
+        working-directory: ${{ matrix.component.path }}
+        run: go build ./...
+
+      - name: Test
+        working-directory: ${{ matrix.component.path }}
+        run: go test ./...
+
+  docker-build-and-push:
+    name: Build and Push to ECR
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name != 'pull_request'
+    permissions:
+      id-token: write
+      contents: read
+
+    strategy:
+      matrix:
+        component:
+          - name: collector
+            path: honeypot/collector
+            repository: honeypot-collector
+          - name: processor
+            path: honeypot/processor
+            repository: honeypot-processor
+
+    steps:
+      - name: Mask Role ARN
+        run: echo "::add-mask::${{ secrets.AWS_ROLE_TO_ASSUME }}"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Set date
+        run: echo "DATE=$(date +'%Y%m%d')" >> $GITHUB_ENV
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.component.path }}
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ matrix.component.repository }}:${{ env.DATE }}_${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ matrix.component.repository }}:latest
